@@ -1,0 +1,46 @@
+{
+  "manifest_version": 2,
+  "id": "PPZSSQY.auto-banshi",
+  "version": "1.4.1",
+  "name": "自动化搬屎",
+  "description": "按自定义规则筛选多个来源群的图片和动图，转发至多个目标群；提供统一管理界面、精确去重、判断理由日志和群聊禁言。",
+  "author": {
+    "name": "PPZSSQY",
+    "url": "https://github.com/PPZSSQY"
+  },
+  "license": "GPL-3.0-or-later",
+  "urls": {
+    "repository": "https://github.com/PPZSSQY/maibot-auto-banshi",
+    "homepage": "https://github.com/PPZSSQY/maibot-auto-banshi",
+    "documentation": "https://github.com/PPZSSQY/maibot-auto-banshi#readme",
+    "issues": "https://github.com/PPZSSQY/maibot-auto-banshi/issues"
+  },
+  "host_application": {
+    "min_version": "1.4.9",
+    "max_version": "1.4.9"
+  },
+  "sdk": {
+    "min_version": "2.23.0",
+    "max_version": "2.23.0"
+  },
+  "dependencies": [
+    {
+      "type": "python_package",
+      "name": "Pillow",
+      "version_spec": ">=10.0"
+    }
+  ],
+  "capabilities": [
+    "chat.get_group_streams",
+    "llm.generate",
+    "send.image",
+    "send.emoji"
+  ],
+  "i18n": {
+    "default_locale": "zh-CN",
+    "supported_locales": [
+      "zh-CN"
+    ]
+  },
+  "plugin_type": "automation"
+}

@@ -1,0 +1,83 @@
+{
+  "schema_version": 2,
+  "required_capabilities": [
+    "custom_pages",
+    "structured_arguments"
+  ],
+  "pages": [
+    {
+      "id": "group-mute",
+      "title": "自动化搬屎 · 搬史与禁言",
+      "icon": "list",
+      "mode": "custom",
+      "entry": "groups.html",
+      "queries": {
+        "dashboard": {
+          "api": "dashboard",
+          "version": "1"
+        },
+        "groups": {
+          "api": "mute_groups",
+          "version": "1"
+        }
+      },
+      "actions": {
+        "set_mute": {
+          "api": "set_group_mute",
+          "version": "1",
+          "parameters": {
+            "stream_id": {
+              "type": "string",
+              "required": true
+            },
+            "muted": {
+              "type": "boolean",
+              "required": true
+            }
+          }
+        },
+        "save_dashboard": {
+          "api": "save_dashboard",
+          "version": "1",
+          "parameters": {
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "required": true
+            },
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "required": true
+            },
+            "active": {
+              "type": "boolean",
+              "required": true
+            },
+            "rules": {
+              "type": "string",
+              "max_length": 12000,
+              "required": true
+            },
+            "interval_seconds": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 3600,
+              "required": true
+            },
+            "max_image_mb": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16,
+              "required": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}

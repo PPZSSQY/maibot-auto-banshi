@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>搬史与禁言</title><style>
+body{font-family:system-ui,sans-serif;margin:0;padding:24px;color:var(--maibot-foreground,#24302b);background:var(--maibot-background,#f5f7f5)}main{max-width:900px;margin:auto}h1{font-size:24px}p{line-height:1.7}button,summary{cursor:pointer;padding:12px;border:1px solid #99aa9f;border-radius:8px}button{background:#326b50;color:white}button:disabled{opacity:.5;cursor:wait}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}details{border:1px solid #99aa9f;border-radius:8px;background:var(--maibot-background,#fff)}summary{border:0}input[type=search]{box-sizing:border-box;width:calc(100% - 24px);margin:12px;padding:10px}.options{max-height:320px;overflow:auto;padding:0 12px 12px}label{display:flex;gap:10px;padding:10px 0;overflow-wrap:anywhere}input[type=checkbox]{width:20px;height:20px;flex-shrink:0}small{display:block;color:#6b796e}#status{min-height:24px}.error{color:#bc3030}.actions{display:flex;gap:12px;margin-top:24px}@media(max-width:600px){.grid{grid-template-columns:1fr}}
+textarea,input[type=number]{box-sizing:border-box;width:100%;padding:12px;margin:12px 0;border:1px solid #aab8ae;border-radius:8px;background:transparent;color:inherit}table{width:100%;border-collapse:collapse}td,th{padding:12px;text-align:left;border-bottom:1px solid #aab8ae}td:last-child,th:last-child{text-align:right}.error{color:#bc3030}</style></head><body><main>
+<h1>自动化搬屎 · 搬史与禁言</h1><p>从所有来源群收集图片，用同一套规则判断，符合后分别搬到所有目标群。同图在每个目标群只发送一次。</p>
+<p>在下方选择群聊、制定筛选规则并保存。所有转发设置在此统一管理，保存后立即生效、重启保留。来源群与目标群不能重叠。</p>
+<label><input id="active" type="checkbox" disabled>开启自动转发（修改后请保存）</label><div class="grid">
+<section><h2>来源群</h2><details id="sources"><summary>正在加载…</summary><input type="search" aria-label="搜索来源群" placeholder="搜索群名或 ID"><div class="options"></div></details></section>
+<section><h2>目标群</h2><details id="targets"><summary>正在加载…</summary><input type="search" aria-label="搜索目标群" placeholder="搜索群名或 ID"><div class="options"></div></details></section>
+</div><p><label for="rules">筛选条件（所有来源群共用）</label></p><textarea id="rules" maxlength="12000" rows="7" disabled placeholder="填写哪些图片值得转发，哪些应当跳过"></textarea>
+<div class="grid"><label>发送间隔（秒）<input id="interval_seconds" type="number" min="1" max="3600" step="any" required disabled></label><label>图片大小上限（MB）<input id="max_image_mb" type="number" min="1" max="16" step="1" required disabled></label></div><div class="actions"><button id="save" disabled>保存转发设置</button><button id="refresh">刷新群列表</button></div>
+<p id="status" role="status" aria-live="polite">正在连接…</p>
+<p><small>列表显示 MaiBot 已发现的群会话。未出现的群请先发一条消息后刷新。同名群请查看 ID 区分。被禁言的目标群会跳过，其他目标群照常发送。</small></p>
+<p><small>这里保存的转发设置优先于旧版设置表单。关闭自动转发不影响禁言；整个插件需保持启用。</small></p><hr>
+<header><h2>群聊禁言</h2><button id="mute-refresh" class="maibot-button">刷新群列表</button></header>
+<p>勾选后，机器人不向该群发送消息。仍然接收、读取该群消息，也能把图片搬到其他未禁言群。取消勾选恢复发送。</p>
+<p class="hint">展示当前 MaiBot 已发现的群会话。未出现的已加入群，请先在群里发一条消息后刷新。禁言独立于“自动转发”开关；请保持本插件启用。目标群也勾选禁言时，搬图到该群同样会被阻止。</p>
+<input id="mute-search" type="search" placeholder="搜索群名、群 ID 或会话 ID" aria-label="搜索群聊">
+<p id="mute-status" role="status" aria-live="polite">正在连接…</p>
+<table><thead><tr><th>群聊</th><th>禁止发言</th></tr></thead><tbody id="mute-rows"></tbody></table>
+</main><script>
+const fields=["active","rules","interval_seconds","max_image_mb"];
+let groups=[], selected={sources:new Set(),targets:new Set()}, busy=false, loaded=false, dirty=false;
+const status=document.getElementById('status'),save=document.getElementById('save'),refresh=document.getElementById('refresh');
+function tell(text,error=false){status.textContent=text;status.className=error?'error':'';}
+function render(){
+ save.disabled=busy||!loaded;refresh.disabled=busy;for(const id of fields)document.getElementById(id).disabled=busy||!loaded;
+ for(const key of ['sources','targets']){
+  const root=document.getElementById(key),box=root.querySelector('.options'),search=root.querySelector('input');
+  search.disabled=busy;box.replaceChildren();
+  const names=[...selected[key]].map(id=>groups.find(g=>g.stream_id===id)?.name||id);
+  root.querySelector('summary').textContent=names.length?'已选 '+names.length+' 个群：'+names.join('、'):'点击选择群聊（可多选）';
+  const q=search.value.toLowerCase();
+  const rows=[...groups,...[...selected[key]].filter(id=>!groups.some(g=>g.stream_id===id)).map(id=>({stream_id:id,name:'暂不可用（请取消并重新选择）',group_id:''}))];
+  for(const g of rows.filter(g=>[g.name,g.group_id,g.stream_id].join(' ').toLowerCase().includes(q))){
+   const label=document.createElement('label'),check=document.createElement('input'),text=document.createElement('span'),id=document.createElement('small');
+   check.type='checkbox';check.checked=selected[key].has(g.stream_id);check.disabled=busy;
+   check.onchange=()=>{if(check.checked)selected[key].add(g.stream_id);else selected[key].delete(g.stream_id);dirty=true;render();tell('转发设置尚未保存');};
+   text.textContent=g.name;id.textContent='群 ID：'+g.group_id+' · 会话：'+g.stream_id;text.append(id);label.append(check,text);box.append(label);
+  }
+  if(!box.children.length)box.textContent='暂无匹配群聊';
+ }
+}
+async function load(){if(busy)return;busy=true;render();try{const r=await maibot.query('dashboard',{});if(!Array.isArray(r.groups)||!Array.isArray(r.sources)||!Array.isArray(r.targets))throw Error('群列表格式异常');groups=r.groups.filter(g=>g.known);if(!dirty){selected={sources:new Set(r.sources),targets:new Set(r.targets)};for(const id of fields){const field=document.getElementById(id);if(id==='active')field.checked=r.settings[id];else field.value=r.settings[id];}}loaded=true;tell((r.settings.active?'自动转发已开启。':'自动转发已关闭。')+(dirty?' 已保留未保存的选择。':'')+(r.warnings||[]).join('；'));}catch(e){tell('读取失败：'+e.message,true);}finally{busy=false;render();}}
+save.onclick=async()=>{if(busy||!loaded)return;for(const id of fields)if(!document.getElementById(id).reportValidity())return;
+const payload={sources:[...selected.sources],targets:[...selected.targets],active:document.getElementById('active').checked,rules:document.getElementById('rules').value,interval_seconds:Number(document.getElementById('interval_seconds').value),max_image_mb:Number(document.getElementById('max_image_mb').value)};
+busy=true;render();try{const r=await maibot.action('save_dashboard',payload);if(!r.saved)throw Error('未确认保存');dirty=false;tell(r.status);}catch(e){tell('保存失败：'+e.message,true);}finally{busy=false;render();}};
+for(const id of fields)document.getElementById(id).oninput=()=>{dirty=true;tell('转发设置尚未保存');};
+for(const key of ['sources','targets'])document.getElementById(key).querySelector('input').oninput=render;
+refresh.onclick=load;maibot.ready.then(load);
+</script><script>(()=>{
+let groups=[];let busy=false;
+const status=document.getElementById('mute-status');const refresh=document.getElementById('mute-refresh');
+function tell(text,error=false){status.textContent=text;status.className=error?'error':'';}
+function render(){
+ const body=document.getElementById('mute-rows');body.replaceChildren();const q=document.getElementById('mute-search').value.toLowerCase();
+ const filtered=groups.filter(g=>[g.name,g.group_id,g.stream_id].join(' ').toLowerCase().includes(q));
+ for(const g of filtered){const tr=document.createElement('tr');const name=document.createElement('td');const title=document.createElement('span');title.textContent=g.name;name.append(title);
+ const id=document.createElement('small');id.textContent=(g.group_id?'群 ID：'+g.group_id+' · ':'')+'会话：'+g.stream_id+(g.known?'':'（当前未发现，保留禁言记录）');name.append(id);
+ const cell=document.createElement('td');const box=document.createElement('input');box.type='checkbox';box.checked=g.muted;box.disabled=busy;box.setAttribute('aria-label','禁止在 '+g.name+' 发言');
+ box.onchange=async()=>{const wanted=box.checked;busy=true;render();refresh.disabled=true;try{const result=await maibot.action('set_mute',{stream_id:g.stream_id,muted:wanted});if(result.muted!==wanted)throw Error('保存结果不一致，请刷新');g.muted=result.muted;tell(g.name+(wanted?'：已禁止发言，继续接收消息':'：已恢复发送'));}catch(e){tell('保存失败：'+e.message,true);}finally{busy=false;refresh.disabled=false;render();}};
+ cell.append(box);tr.append(name,cell);body.append(tr);}
+ if(!filtered.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=2;td.textContent='暂无匹配群聊';tr.append(td);body.append(tr);}
+}
+async function load(){if(busy)return;busy=true;refresh.disabled=true;render();try{const r=await maibot.query('groups',{});if(!Array.isArray(r.groups))throw Error('群列表格式异常');groups=r.groups;tell('共 '+groups.length+' 个群会话；勾选后立即保存。');}catch(e){tell('读取失败：'+e.message,true);}finally{busy=false;refresh.disabled=false;render();}}
+document.getElementById('mute-search').oninput=render;refresh.onclick=load;maibot.ready.then(load);
+})();</script></body></html>

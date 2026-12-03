@@ -1,0 +1,27 @@
+# Local configuration and runtime data must never be published.
+config.toml
+*.sqlite*
+*.db
+*.db-*
+*.log
+*.jsonl
+*.npz
+.env
+.env.*
+!.env.example
+data/
+logs/
+temp/
+cache/
+backups/
+backup-*/
+.reference/
+.validation/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+*.zip
+.DS_Store
+Thumbs.db
